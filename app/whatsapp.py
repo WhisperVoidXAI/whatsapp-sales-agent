@@ -83,7 +83,7 @@ class SendError(RuntimeError):
 
 
 class CloudAPITransport:
-    def __init__(self, token: str, phone_number_id: str, api_version: str = "v21.0",
+    def __init__(self, token: str, phone_number_id: str, api_version: str = "v25.0",
                  client: httpx.Client | None = None):
         self.url = f"https://graph.facebook.com/{api_version}/{phone_number_id}/messages"
         self.client = client or httpx.Client(timeout=15)

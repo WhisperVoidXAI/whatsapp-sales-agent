@@ -26,7 +26,7 @@ class Settings:
     wa_phone_number_id: str = ""
     wa_verify_token: str = ""
     wa_app_secret: str = ""
-    wa_api_version: str = "v21.0"
+    wa_api_version: str = "v25.0"
     store_name: str = "دار الريحان للعطور"
 
     @property
@@ -48,6 +48,6 @@ def load_settings() -> Settings:
         wa_phone_number_id=os.getenv("WHATSAPP_PHONE_NUMBER_ID", ""),
         wa_verify_token=os.getenv("WHATSAPP_VERIFY_TOKEN", ""),
         wa_app_secret=os.getenv("WHATSAPP_APP_SECRET", ""),
-        wa_api_version=os.getenv("WHATSAPP_API_VERSION", "v21.0"),
+        wa_api_version=os.getenv("WHATSAPP_API_VERSION", "v25.0"),
         store_name=os.getenv("STORE_NAME", "دار الريحان للعطور"),
     )
