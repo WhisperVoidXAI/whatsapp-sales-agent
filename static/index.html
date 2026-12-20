@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>وصلة · دار الريحان للعطور</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="masthead">
+    <div class="bar">
+      <div class="brand">
+        <h1 id="store-name">دار الريحان للعطور</h1>
+        <span class="sep">|</span>
+        <span class="tag-wasla">وصلة</span>
+        <span class="muted label-md">دفتر المبيعات · عمّان</span>
+      </div>
+      <nav class="tabs" aria-label="التنقل الرئيسي">
+        <a href="#inbox" data-view="inbox">المحادثات</a>
+        <a href="#orders" data-view="orders">الطلبات</a>
+        <a href="#sim" data-view="sim">المحاكي</a>
+      </nav>
+      <div id="live-pill" class="pill pill-ok"><span class="dot"></span><span id="live-text">…</span></div>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><span class="label-md muted">إيرادات 30 يوماً (JOD)</span><span class="num" id="k-revenue">—</span></div>
+      <div class="kpi"><span class="label-md muted">الطلبات · 30 يوماً</span><span class="num" id="k-orders">—</span></div>
+      <div class="kpi"><span class="label-md muted">نسبة التحويل</span><span class="num" id="k-conv">—</span></div>
+      <div class="kpi"><span class="label-md muted">بانتظار موظف</span>
+        <div class="row gap-sm"><span class="num" id="k-waiting">—</span><span id="k-alert" class="chip chip-rose" hidden>تنبيه</span></div></div>
+      <div class="kpi"><span class="label-md muted">متوسط زمن الرد</span><span class="num" id="k-latency">—</span></div>
+    </div>
+  </header>
+
+  <!-- ===================== Conversations ===================== -->
+  <main id="view-inbox" class="view console">
+    <aside class="inbox" aria-label="صندوق المحادثات">
+      <div class="inbox-head">
+        <div class="subtabs" role="tablist">
+          <button data-filter="all" class="active">الكل <span id="c-all"></span></button>
+          <button data-filter="bot">المساعد <span id="c-bot"></span></button>
+          <button data-filter="human">بانتظار موظف <span id="c-human"></span></button>
+        </div>
+        <input id="inbox-search" class="field" type="search" placeholder="بحث بالاسم أو الرقم…">
+      </div>
+      <div id="inbox-list" class="inbox-list"></div>
+    </aside>
+
+    <section class="thread" aria-label="سجل المحادثة">
+      <div class="thread-head">
+        <div class="row gap-md">
+          <h2 id="t-name">اختر محادثة</h2>
+          <span id="t-phone" class="mono-sm muted" dir="ltr"></span>
+          <span id="t-channel" class="chip chip-plain" hidden></span>
+        </div>
+        <span id="t-handler" class="chip chip-saffron" hidden></span>
+      </div>
+      <div id="t-messages" class="messages">
+        <div class="empty">ستظهر هنا رسائل العميل وردود المساعد، ومع كل رد الأدوات التي استخدمها.</div>
+      </div>
+      <div class="composer">
+        <div class="row between gap-sm">
+          <div class="row gap-sm">
+            <button id="btn-takeover" class="btn btn-primary" disabled>تولّي المحادثة</button>
+            <button id="btn-return" class="btn btn-secondary" disabled>إعادتها للمساعد</button>
+          </div>
+          <span id="composer-status" class="label-sm muted"></span>
+        </div>
+        <form id="reply-form" class="row gap-sm">
+          <input id="reply-input" class="field grow" type="text" placeholder="اكتب رد الموظف للعميل…" autocomplete="off" disabled>
+          <button class="btn btn-primary wide" disabled id="reply-send">إرسال</button>
+        </form>
+      </div>
+    </section>
+
+    <aside class="side" aria-label="ملف العميل والسلة">
+      <section class="card">
+        <header><h3>بطاقة العميل</h3><span id="cu-badge" class="label-sm muted"></span></header>
+        <dl class="kv">
+          <div><dt>الاسم</dt><dd id="cu-name">—</dd></div>
+          <div><dt>الهاتف</dt><dd id="cu-phone" class="mono-sm" dir="ltr">—</dd></div>
+          <div><dt>المدينة</dt><dd id="cu-city">—</dd></div>
+        </dl>
+        <div class="addr"><span class="label-md muted">العنوان التفصيلي</span><span id="cu-address" class="body-sm">—</span></div>
+      </section>
+      <section class="card">
+        <header><h3>السلة الحالية</h3><span id="cart-count" class="mono-sm muted" dir="ltr"></span></header>
+        <div id="cart"></div>
+      </section>
+      <section class="card">
+        <header><h3>سجل طلبات العميل</h3><span id="orders-count" class="mono-sm muted" dir="ltr"></span></header>
+        <div id="cu-orders" class="list"></div>
+      </section>
+    </aside>
+  </main>
+
+  <!-- ===================== Orders ===================== -->
+  <main id="view-orders" class="view ledger" hidden>
+    <div class="ledger-head">
+      <div class="col gap-xs">
+        <h2>دفتر الطلبات</h2>
+        <p class="body-sm muted">طلبات واتساب: حدّث حالة الشحن والتسليم، ويصل العميل إشعار تلقائي على واتساب.</p>
+      </div>
+      <div class="row gap-sm" role="tablist" id="order-filters">
+        <button data-status="" class="btn btn-filter active">الكل</button>
+        <button data-status="confirmed" class="btn btn-filter">مؤكد</button>
+        <button data-status="shipped" class="btn btn-filter">تم الشحن</button>
+        <button data-status="delivered" class="btn btn-filter">تم التسليم</button>
+        <button data-status="cancelled" class="btn btn-filter">ملغي</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>رقم الطلب</th><th>العميل والهاتف</th><th>العنوان</th><th>الأصناف</th>
+          <th>الإجمالي</th><th>الدفع</th><th>التاريخ</th><th>الحالة</th><th>الإجراءات</th>
+        </tr></thead>
+        <tbody id="orders-body"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <!-- ===================== Simulator ===================== -->
+  <main id="view-sim" class="view simulator" hidden>
+    <section class="sim-phone-col" aria-label="محاكي هاتف العميل">
+      <div class="row between">
+        <h3>محاكي واتساب للعميل</h3>
+        <button id="sim-new" class="btn btn-secondary small">عميل جديد</button>
+      </div>
+      <div class="row gap-sm sim-who">
+        <input id="sim-name" class="field grow" type="text" placeholder="اسم العميل" value="سارة">
+        <input id="sim-phone" class="field mono-sm" type="text" dir="ltr" inputmode="numeric">
+      </div>
+      <div class="phone">
+        <div class="phone-top">
+          <div class="col"><strong>دار الريحان للعطور</strong><span class="label-sm">حساب أعمال · المساعد الذكي</span></div>
+          <span class="mono-sm" dir="ltr">WhatsApp</span>
+        </div>
+        <div id="sim-messages" class="phone-messages"></div>
+        <div class="quick" id="sim-quick">
+          <button>بدي عطر عود للرجال تحت 50 دينار</button>
+          <button>شو أحسن عطر للصيف؟</button>
+          <button>كم التوصيل لإربد؟</button>
+          <button>هل بقدر أرجّع عطر فتحته؟</button>
+          <button>وين صار طلبي؟</button>
+          <button>بدي أحكي مع موظف</button>
+        </div>
+        <form id="sim-form" class="phone-input">
+          <input id="sim-input" class="field grow" type="text" placeholder="أرسل رسالة اختبار…" autocomplete="off">
+          <button class="btn btn-primary">إرسال</button>
+        </form>
+      </div>
+    </section>
+    <section class="sim-trace-col" aria-label="التتبع الحي لأدوات المساعد">
+      <div class="row between sim-trace-head">
+        <div class="col gap-xs">
+          <h2>التتبع الحي للأدوات</h2>
+          <p class="body-sm muted">كل أداة يستدعيها المساعد أثناء الرد: المعطيات، النتيجة، والزمن. ويظهر هنا أي تدخّل من الضوابط.</p>
+        </div>
+        <span id="sim-session" class="chip chip-plain mono-sm" dir="ltr"></span>
+      </div>
+      <div id="sim-trace" class="col gap-md"></div>
+    </section>
+  </main>
+</div>
+<div id="toast" class="toast" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
