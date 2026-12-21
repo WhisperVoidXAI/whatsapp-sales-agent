@@ -143,9 +143,13 @@ class SalesAgent:
             c = conn.execute("SELECT name, city, address FROM customers WHERE phone = ?", (phone,)).fetchone()
         customer = json.dumps(dict(c), ensure_ascii=False) if c else "none yet"
         ck = pending_checkout(self.db_path, phone)
+        cart = view_cart(ToolContext(self.db_path, self.kb, phone))
         pending = ""
+        if cart["items"]:
+            lines = ", ".join(f"{i['qty']} x {i['name']} (id {i['product_id']})" for i in cart["items"])
+            pending += f"Cart right now: {lines}. Do not add these again unless the customer asks for more.\n"
         if ck:
-            pending = (f"Order summary already sent and awaiting the customer's confirmation: checkout_token "
+            pending += (f"Order summary already sent and awaiting the customer's confirmation: checkout_token "
                        f"{ck['checkout_token']}, total {ck['summary']['total']} JOD. If the customer confirms, call "
                        f"place_order with this token. If they change something, update it and prepare_checkout again.\n")
         return SYSTEM_PROMPT.format(store=self.store_name, now=datetime.now().strftime("%A %Y-%m-%d %H:%M"),

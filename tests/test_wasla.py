@@ -126,6 +126,24 @@ def test_cart_rejects_out_of_stock_and_over_stock(db):
     assert not ok and "left" in res
 
 
+def test_adding_an_item_twice_does_not_double_it(db):
+    # Seen live: the model called add_to_cart again in later turns and the customer got 2 bottles instead of 1.
+    c, pid = ctx(db), product_id(db, "عود ملكي")
+    for _ in range(3):
+        ok, res = call_tool(c, "add_to_cart", {"product_id": pid, "qty": 1})
+        assert ok
+    assert res["already_in_cart"] == "عود ملكي" and res["cart"]["items"][0]["qty"] == 1
+    ok, res = call_tool(c, "update_cart_item", {"product_id": pid, "qty": 2})
+    assert ok and call_tool(c, "view_cart", {})[1]["items"][0]["qty"] == 2
+
+
+def test_current_cart_is_given_to_the_model(settings, db):
+    call_tool(ctx(db), "add_to_cart", {"product_id": product_id(db, "عود ملكي")})
+    app, llm = make_app(settings, [say("تمام")])
+    TestClient(app).post("/api/simulator/messages", json={"phone": PHONE, "text": "كاش عند الاستلام"})
+    assert "Cart right now: 1 x عود ملكي" in llm.calls[0][0]["content"]
+
+
 def test_checkout_needs_customer_details(db):
     c = ctx(db)
     call_tool(c, "add_to_cart", {"product_id": product_id(db, "مسك الطهارة")})

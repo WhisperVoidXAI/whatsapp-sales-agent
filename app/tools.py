@@ -183,7 +183,14 @@ def add_to_cart(ctx: ToolContext, product_id: int, qty: int = 1) -> dict:
             raise ToolError(f"Product {product_id} not found")
         have = conn.execute("SELECT qty FROM cart_items WHERE phone = ? AND product_id = ?",
                             (ctx.phone, p["id"])).fetchone()
-        new_qty = qty + (have["qty"] if have else 0)
+    if have:
+        # Models tend to re-add an item they already added in an earlier turn. Adding twice must not double it.
+        return {"already_in_cart": p["name"], "qty_in_cart": have["qty"],
+                "note": "Nothing changed: this product is already in the cart. Only if the customer asked for a "
+                        "different quantity, call update_cart_item with the new total quantity.",
+                "cart": view_cart(ctx)}
+    new_qty = qty
+    with connect(ctx.db_path) as conn:
         if p["stock"] <= 0:
             raise ToolError(f"{p['name']} is out of stock. Offer a similar in-stock product instead.")
         if new_qty > p["stock"]:
@@ -373,9 +380,10 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
                "limit": {"type": "integer"}}), search_products),
     Tool("get_product", "Full details of one product by id.", _obj({"product_id": {"type": "integer"}},
                                                                   ["product_id"]), get_product),
-    Tool("add_to_cart", "Add a product to the customer's cart.",
+    Tool("add_to_cart", "Put a product that is not yet in the cart into it. If it is already there, nothing "
+         "changes; use update_cart_item to change a quantity.",
          _obj({"product_id": {"type": "integer"}, "qty": {"type": "integer"}}, ["product_id"]), add_to_cart),
-    Tool("update_cart_item", "Change the quantity of a cart line; qty 0 removes it.",
+    Tool("update_cart_item", "Set the total quantity of a product in the cart; qty 0 removes it.",
          _obj({"product_id": {"type": "integer"}, "qty": {"type": "integer"}}, ["product_id", "qty"]),
          update_cart_item),
     Tool("view_cart", "Show the cart with subtotal, shipping and total.", _obj({}), view_cart),
