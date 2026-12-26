@@ -66,6 +66,16 @@ CREATE TABLE IF NOT EXISTS order_items (
     qty INTEGER NOT NULL,
     unit_price REAL NOT NULL
 );
+-- A cart that edits an existing order instead of creating a new one.
+CREATE TABLE IF NOT EXISTS order_changes (
+    phone TEXT PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES orders(id)
+);
+-- The customer was asked "change this order or place a second one?" about order_id.
+CREATE TABLE IF NOT EXISTS order_questions (
+    phone TEXT PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES orders(id)
+);
 CREATE TABLE IF NOT EXISTS conversations (
     phone TEXT PRIMARY KEY,
     name TEXT,

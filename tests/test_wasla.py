@@ -217,6 +217,170 @@ def test_pending_summary_is_given_to_the_model(settings, db):
     assert "رقم طلبك" in body["reply"]["text"] and not any(s["type"] == "guardrail" for s in body["steps"])
 
 
+# ---------------------------------------------------------------- "make it two" after the order is placed
+
+def _placed_order(db, qty=1):
+    c = ctx(db)
+    call_tool(c, "add_to_cart", {"product_id": product_id(db, "عود الصباح"), "qty": qty})
+    call_tool(c, "save_customer_details", {"name": "سارة", "city": "إربد", "address": "شارع الجامعة"})
+    _, ck = call_tool(c, "prepare_checkout", {"payment": "cliq"})
+    _, order = call_tool(ctx(db), "place_order", {"checkout_token": ck["checkout_token"]})
+    return order["order_id"]
+
+
+def _one(db, sql, *args):
+    with connect(db) as conn:
+        return conn.execute(sql, args).fetchone()[0]
+
+
+STOCK = "SELECT stock FROM products WHERE name = 'عود الصباح'"
+
+
+def test_changing_a_placed_order_keeps_its_number_and_needs_a_new_confirmation(db):
+    pid, oid = product_id(db, "عود الصباح"), _placed_order(db)
+    orders = _one(db, "SELECT count(*) FROM orders")
+    c = ctx(db)
+    ok, res = call_tool(c, "start_order_change", {"order_id": oid})
+    assert ok and res["payment"] == "cliq" and res["cart"]["items"][0]["qty"] == 1
+    call_tool(c, "update_cart_item", {"product_id": pid, "qty": 2})
+    ok, ck = call_tool(c, "prepare_checkout", {"payment": "cliq"})
+    assert ok and ck["summary"]["changes_order"] == oid and f"#{oid}" in ck["next"]
+    ok, res = call_tool(c, "place_order", {"checkout_token": ck["checkout_token"]})
+    assert not ok and "not seen" in res
+    assert _one(db, "SELECT qty FROM order_items WHERE order_id = ?", oid) == 1  # untouched until confirmed
+    assert _one(db, STOCK) == 21
+
+    ok, done = call_tool(ctx(db), "place_order", {"checkout_token": ck["checkout_token"]})
+    assert ok and done["order_id"] == oid and done["changed_existing_order"] and done["total"] == 64.0
+    assert _one(db, "SELECT count(*) FROM orders") == orders
+    assert _one(db, "SELECT sum(qty) FROM order_items WHERE order_id = ?", oid) == 2
+    assert _one(db, "SELECT total FROM orders WHERE id = ?", oid) == 64.0
+    assert _one(db, STOCK) == 20
+    assert _one(db, "SELECT count(*) FROM order_changes") == 0
+    # The next order is a new one again.
+    assert _placed_order(db) != oid
+
+
+def test_second_order_leaves_the_first_alone(db):
+    first, second = _placed_order(db), _placed_order(db, qty=2)
+    assert first != second
+    assert _one(db, "SELECT sum(qty) FROM order_items WHERE order_id = ?", first) == 1
+    assert _one(db, STOCK) == 19
+
+
+@pytest.mark.parametrize("empty_cart", [True, False])
+def test_dropping_a_change_keeps_the_order(db, empty_cart):
+    pid, oid = product_id(db, "عود الصباح"), _placed_order(db)
+    c = ctx(db)
+    call_tool(c, "start_order_change", {"order_id": oid})
+    if empty_cart:
+        call_tool(c, "update_cart_item", {"product_id": pid, "qty": 0})
+    else:
+        call_tool(c, "update_cart_item", {"product_id": pid, "qty": 2})
+        ok, res = call_tool(c, "drop_order_change", {})
+        assert ok and res["order_id"] == oid
+        assert not call_tool(c, "drop_order_change", {})[0]
+    assert _one(db, "SELECT count(*) FROM cart_items WHERE phone = ?", PHONE) == 0
+    assert _one(db, "SELECT count(*) FROM order_changes") == 0
+    assert _one(db, "SELECT qty FROM order_items WHERE order_id = ?", oid) == 1 and _one(db, STOCK) == 21
+
+
+def test_order_shipped_before_the_confirmation_is_not_changed(db):
+    pid, oid = product_id(db, "عود الصباح"), _placed_order(db)
+    c = ctx(db)
+    call_tool(c, "start_order_change", {"order_id": oid})
+    call_tool(c, "update_cart_item", {"product_id": pid, "qty": 2})
+    _, ck = call_tool(c, "prepare_checkout", {"payment": "cliq"})
+    with connect(db) as conn:
+        conn.execute("UPDATE orders SET status = 'shipped' WHERE id = ?", (oid,))
+    ok, res = call_tool(ctx(db), "place_order", {"checkout_token": ck["checkout_token"]})
+    assert not ok and "shipped" in res
+    ok, res = call_tool(ctx(db), "prepare_checkout", {"payment": "cliq"})
+    assert not ok and "shipped" in res
+    assert _one(db, "SELECT qty FROM order_items WHERE order_id = ?", oid) == 1 and _one(db, STOCK) == 21
+
+
+def test_change_can_use_the_units_the_order_already_holds(db):
+    pid, oid = product_id(db, "عود الصباح"), _placed_order(db)
+    with connect(db) as conn:
+        conn.execute("UPDATE products SET stock = 1 WHERE id = ?", (pid,))
+    c = ctx(db)
+    call_tool(c, "start_order_change", {"order_id": oid})
+    ok, res = call_tool(c, "update_cart_item", {"product_id": pid, "qty": 3})
+    assert not ok and "Only 2" in res
+    ok, _ = call_tool(c, "update_cart_item", {"product_id": pid, "qty": 2})
+    _, ck = call_tool(c, "prepare_checkout", {"payment": "cliq"})
+    with connect(db) as conn:  # someone else buys the last one: the change fails and the order survives whole
+        conn.execute("UPDATE products SET stock = 0 WHERE id = ?", (pid,))
+    ok, res = call_tool(ctx(db), "place_order", {"checkout_token": ck["checkout_token"]})
+    assert not ok and "out of stock" in res
+    assert _one(db, "SELECT qty FROM order_items WHERE order_id = ?", oid) == 1 and _one(db, STOCK) == 0
+
+
+def test_order_change_is_private_and_does_not_mix_with_another_cart(db):
+    oid = _placed_order(db)
+    ok, res = call_tool(ctx(db, OTHER), "start_order_change", {"order_id": oid})
+    assert not ok and "No order" in res
+    c = ctx(db)
+    call_tool(c, "add_to_cart", {"product_id": product_id(db, "مسك الطهارة")})
+    ok, res = call_tool(c, "start_order_change", {"order_id": oid})
+    assert not ok and "other items" in res
+
+
+def test_cancelling_an_order_drops_its_unfinished_change(db):
+    oid = _placed_order(db)
+    call_tool(ctx(db), "start_order_change", {"order_id": oid})
+    ok, _ = call_tool(ctx(db), "cancel_order", {"order_id": oid})
+    assert ok and _one(db, "SELECT count(*) FROM order_changes") == 0
+    assert _one(db, "SELECT count(*) FROM cart_items WHERE phone = ?", PHONE) == 0
+
+
+@pytest.mark.parametrize("first_try", ["start_order_change", "add_to_cart"])
+def test_ambiguous_message_after_an_order_must_be_asked_about(db, first_try):
+    pid, oid = product_id(db, "عود الصباح"), _placed_order(db)
+    args = {"start_order_change": {"order_id": oid}, "add_to_cart": {"product_id": pid, "qty": 2}}
+    c = ctx(db)
+    c.customer_text = "خليهم اثنين"
+    for tool in (first_try, "start_order_change", "add_to_cart"):  # trying again in the same turn does not help
+        ok, res = call_tool(c, tool, args[tool])
+        assert not ok and f"change order #{oid}" in res
+    assert _one(db, "SELECT count(*) FROM cart_items WHERE phone = ?", PHONE) == 0
+    answer = ctx(db)
+    answer.customer_text = "الأول"  # the customer was asked and answered
+    ok, _ = call_tool(answer, "start_order_change", {"order_id": oid})
+    assert ok
+
+
+@pytest.mark.parametrize("text", ["عدّل طلبي وخليه حبتين", "بدي أغيّر الطلب", "لا، طلب ثاني لحبة كمان", "طلب جديد لو سمحت",
+                                  "change my order to two", "I'd like a second order", "Same order please"])
+def test_clear_message_is_not_questioned(db, text):
+    oid = _placed_order(db)
+    c = ctx(db)
+    c.customer_text = text
+    ok, res = call_tool(c, "start_order_change", {"order_id": oid})
+    assert ok, res
+
+
+def test_no_question_without_a_recent_open_order(db):
+    oid = _placed_order(db)
+    for change in ("status = 'shipped'", "status = 'confirmed', updated_at = datetime('now', '-2 days')"):
+        with connect(db) as conn:
+            conn.execute(f"UPDATE orders SET {change} WHERE id = ?", (oid,))
+            conn.execute("DELETE FROM cart_items")
+        c = ctx(db)
+        c.customer_text = "بدي مسك"
+        ok, res = call_tool(c, "add_to_cart", {"product_id": product_id(db, "مسك الطهارة")})
+        assert ok, res
+
+
+def test_open_order_and_the_question_rule_are_given_to_the_model(settings, db):
+    oid = _placed_order(db)
+    app, llm = make_app(settings, [say(f"بدك أعدّل طلبك رقم {oid} لحبتين، ولا طلب ثاني؟")])
+    TestClient(app).post("/api/simulator/messages", json={"phone": PHONE, "text": "خليهم اثنين"})
+    system = llm.calls[0][0]["content"]
+    assert f"order #{oid}: 1 x عود الصباح" in system and "or a second order?" in system
+
+
 def test_order_guard_blocks_invented_order_numbers(settings, db):
     app, _ = make_app(settings, [say("تم تأكيد طلبك رقم 4821 ✅"), say("لم يتم إنشاء الطلب بعد، هل تؤكد الملخص؟")])
     body = TestClient(app).post("/api/simulator/messages", json={"phone": PHONE, "text": "أكد"}).json()

@@ -50,7 +50,7 @@
     search_products: "استعلام الكتالوج", get_product: "تفاصيل منتج", add_to_cart: "تحديث السلة",
     update_cart_item: "تعديل السلة", view_cart: "عرض السلة", save_customer_details: "حفظ بيانات العميل",
     quote_shipping: "حساب التوصيل", prepare_checkout: "ملخص الطلب", place_order: "تثبيت الطلب",
-    get_order_status: "تتبع طلب", cancel_order: "إلغاء طلب", search_policies: "سياسات المتجر",
+    get_order_status: "تتبع طلب", cancel_order: "إلغاء طلب", start_order_change: "تعديل طلب", drop_order_change: "ترك التعديل", search_policies: "سياسات المتجر",
     handoff_to_human: "تحويل لموظف",
   };
 

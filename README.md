@@ -32,6 +32,7 @@ Arabic (Jordanian/Gulf dialect) and English; the assistant replies in the langua
 A sales assistant that invents a price or places an order nobody confirmed is worse than none. These rules are checked by the server:
 
 - **No order without confirmation.** `prepare_checkout` returns a summary and a token. `place_order` refuses a token issued in the same turn, so the customer must see the summary and reply before the order exists. If the cart, the address or the payment method changes after the summary, the token is void.
+- **"Make it two" is asked about, not guessed.** Right after an order, a message like that can mean *change my order* or *a second order*. Unless the customer already said which, the server refuses to start a cart until the assistant has asked. A change keeps the same order number, needs its own summary and confirmation, and is applied in one transaction: if the order ships or an item sells out first, the order stays exactly as it was.
 - **No invented prices.** Every amount in a reply written as `دينار` / `JOD` is checked against the catalog, the store's policy files and this turn's tool results. An unknown amount sends the draft back to the model to recheck with its tools.
 - **The right language.** A message written in English gets an explicit instruction to answer in English.
 - **No invented order numbers.** A reply that cites an order number this customer does not have is sent back the same way.
@@ -84,7 +85,7 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-The tests run offline: the model is replaced by a scripted one and WhatsApp by a fake transport. They cover the confirmation flow, cart and address changes, privacy between customers, stock, the price and order-number guards, handoff, model failure, the webhook signature, retries, delivery statuses, the 24-hour window and order notifications.
+The tests run offline: the model is replaced by a scripted one and WhatsApp by a fake transport. They cover the confirmation flow, changing a placed order, cart and address changes, privacy between customers, stock, the price and order-number guards, handoff, model failure, the webhook signature, retries, delivery statuses, the 24-hour window and order notifications.
 
 ## Layout
 

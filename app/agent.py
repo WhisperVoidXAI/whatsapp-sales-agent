@@ -35,6 +35,10 @@ How you work:
 - Ordering: add_to_cart -> collect name, city and address (save_customer_details) -> ask payment (cash on
   delivery or CliQ) -> prepare_checkout -> send the summary and ask the customer to confirm -> only after they
   confirm in a new message, call place_order with the checkout_token and give them the order number.
+- After an order is placed, a message like "make it two" or "add X" can mean two things. Unless the customer already
+  said which, ask one short question first and do not touch the cart: change order #N, or a second order?
+  Change -> start_order_change, apply it, prepare_checkout, send the new summary and wait for a confirmation.
+  Second order -> the usual ordering steps; the first order stays as it is.
 - Order questions: get_order_status. The customer can only see orders on their own phone number.
 - Hand off with handoff_to_human when the customer asks for a person, complains, reports a broken or wrong item,
   asks for a refund, or you cannot help. Never argue with an upset customer.
@@ -141,13 +145,21 @@ class SalesAgent:
     def _system(self, phone: str) -> str:
         with connect(self.db_path) as conn:
             c = conn.execute("SELECT name, city, address FROM customers WHERE phone = ?", (phone,)).fetchone()
+            open_orders = [(o["id"], o["total"], conn.execute(
+                "SELECT group_concat(qty || ' x ' || name, ', ') FROM order_items WHERE order_id = ?", (o["id"],)
+            ).fetchone()[0]) for o in conn.execute("SELECT id, total FROM orders WHERE phone = ? AND "
+                                                   "status = 'confirmed' ORDER BY id DESC LIMIT 3", (phone,)).fetchall()]
         customer = json.dumps(dict(c), ensure_ascii=False) if c else "none yet"
         ck = pending_checkout(self.db_path, phone)
         cart = view_cart(ToolContext(self.db_path, self.kb, phone))
-        pending = ""
+        pending = "".join(f"Placed, not shipped yet: order #{i}: {items}, total {total} JOD.\n"
+                          for i, total, items in open_orders)
         if cart["items"]:
             lines = ", ".join(f"{i['qty']} x {i['name']} (id {i['product_id']})" for i in cart["items"])
             pending += f"Cart right now: {lines}. Do not add these again unless the customer asks for more.\n"
+            if cart.get("changes_order"):
+                pending += (f"This cart is a CHANGE to order #{cart['changes_order']}, not a new order. It is not applied until "
+                            "they confirm. If they no longer want it, call drop_order_change before you reply.\n")
         if ck:
             pending += (f"Order summary already sent and awaiting the customer's confirmation: checkout_token "
                        f"{ck['checkout_token']}, total {ck['summary']['total']} JOD. If the customer confirms, call "
@@ -166,7 +178,7 @@ class SalesAgent:
             steps.append(event)
             return event
 
-        ctx = ToolContext(self.db_path, self.kb, phone)
+        ctx = ToolContext(self.db_path, self.kb, phone, customer_text=text)
         schemas = [t.schema() for t in TOOLS.values()]
         system = self._system(phone)
         if is_english(text):
